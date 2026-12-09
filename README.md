@@ -14,7 +14,8 @@ agentgc --base main --llm   # ask Claude whether each removed unit survives in t
 agentgc --format md         # summary + table, paste into a PR comment
 ```
 
-Output leads with what to do: rules to read, refs to fix, refs needing a hand. Unknown `--base` ref exits 2.
+Output is grouped by what you do next: removed rules to read, fixes `--fix` will apply, things that
+need a human. Plain sentences, one quoted rule each. Unknown `--base` ref exits 2.
 
 Exit 0 clean, 1 errors. Stdlib only.
 

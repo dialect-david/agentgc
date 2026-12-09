@@ -37,68 +37,90 @@ def _args(argv):
     return ap.parse_args(argv)
 
 
-def _shown(r: Report, a):
+# ---------- rendering: grouped by what the reader does ----------
+
+def _sections(r: Report, a) -> list[tuple[str, list[tuple[str, str, str]]]]:
+    """[(heading, [(where, what, rule)])]. Empty list = clean."""
+    out = []
     removed = r.removed.shown if r.removed else []
     if r.audit:
-        removed = [f for f in r.audit if f.level != "INFO" or a.verbose]
-    return removed, r.findings
+        absent = [f for f in r.audit if f.kind == "llm: absent"]
+        weak = [f for f in r.audit if f.kind == "llm: weakened"]
+        none = [f for f in r.audit if f.kind == "llm: no verdict"]
+        covered = [f for f in r.audit if f.kind == "llm: covered"]
+        out.append((f"Claude says these rules are gone ({len(absent)})", [_item(f, f.detail) for f in absent]))
+        out.append((f"Claude says these rules were weakened ({len(weak)})", [_item(f, f.detail.replace("L", "now at line ", 1).replace(" — ", ": ", 1)) for f in weak]))
+        if none:
+            out.append((f"Claude gave no verdict ({len(none)})", [_item(f, "") for f in none]))
+        if a.verbose:
+            out.append((f"Claude says these are still covered ({len(covered)})", [_item(f, f"now at {f.detail}") for f in covered]))
+    elif r.removed is not None:
+        out.append((f"Removed rules to read ({len(removed)})",
+                    [_item(f, f"mentions {f.detail}" if f.detail else "") for f in removed]))
+    if a.verbose and r.removed and r.removed.silent:
+        out.append((f"Removed but accounted for ({len(r.removed.silent)})",
+                    [(f"{u.file} line {u.start}", why, u.short(70)) for u, why in r.removed.silent]))
+    auto = [f for f in r.findings if f.fix]
+    hand = [f for f in r.findings if not f.fix]
+    out.append((("Fixed automatically" if a.fix else "Fix automatically with --fix") + f" ({len(auto)})",
+                [_item(f, _plain(f)) for f in auto]))
+    out.append((f"Needs a human ({len(hand)})", [_item(f, _plain(f)) for f in hand]))
+    return [(h, items) for h, items in out if items]
 
 
-def _summary(r: Report, a) -> list[str]:
-    """One line per thing the reader must do. Empty list = nothing to do."""
+def _item(f, what: str):
+    return (f"{f.file} line {f.line}", what, f.unit.short(70))
+
+
+def _plain(f) -> str:
+    if f.kind == "moved ref":
+        return "; ".join(f"{o} is now {n}" for o, n in f.fix[1])
+    if f.kind == "dead ref":
+        refs = f.detail.split("  (")[0]
+        return f"{refs} doesn't exist" + ("" if f.fix else "; left in place because the line also points at things that exist")
+    if f.kind == "dup":
+        return f"duplicate {f.detail}"
+    return f.detail
+
+
+def _headline(r: Report, a) -> list[str]:
     out = []
-    removed, findings = _shown(r, a)
     if r.removed is not None:
-        n = len(removed)
-        kind = "verdicts to read" if r.audit else "removed rules to read"
-        out.append(f"{n} {kind} (vs {a.base})" if n else f"nothing removed from what Claude Code loads (vs {a.base})")
-    if r.unloaded:
-        out.append(f"{', '.join(r.unloaded)}: not loaded by Claude Code (no @import)")
-    fixable = len(r.fixable)
-    manual = [f for f in findings if f.level == "ERR" and not f.fix]
-    if fixable:
-        out.append(f"{fixable} unit{'s' if fixable > 1 else ''} with stale refs" + (" fixed" if a.fix else " — run with --fix"))
-    if manual:
-        n = len(manual)
-        out.append(f"{n} dead ref{'s' if n > 1 else ''} need{'' if n > 1 else 's'} a hand (unit also has live refs)")
+        n = len(r.removed.shown)
+        out.append("Nothing was removed from the rules Claude Code reads." if n == 0
+                   else f"{n} rule{'s' if n > 1 else ''} removed from what Claude Code reads (vs {a.base}).")
+    for f in r.unloaded:
+        out.append(f"{f} is not read by Claude Code: CLAUDE.md doesn't import it.")
     for ref in r.refused:
-        out.append(f"refused: {ref}; rerun with --force if intended")
+        out.append(f"Refused to delete {ref.planned} of {ref.total} lines in {ref.file}; rerun with --force if intended.")
     return out
 
 
 def _print(r: Report, a):
-    removed, findings = _shown(r, a)
-    for line in _summary(r, a) or ["clean"]:
+    for line in _headline(r, a):
         print(line)
-    if a.verbose and r.removed and r.removed.silent:
-        print()
-        for u, why in r.removed.silent:
-            print(f"   {u.file}:L{u.start:<5} {why:<12} \"{u.short()}\"")
-    if rows := [_row(f) for f in removed + findings]:
-        print()
-        _table(["", "Where", "Check", "Detail", "Rule"], rows)
-
-
-def _row(f) -> list[str]:
-    return [ICON[f.level].strip(), f"{f.file}:L{f.line}", f.kind, f.detail, _cell(f.unit.short(60))]
-
-
-def _table(header: list[str], rows: list[list[str]]):
-    widths = [max(len(c) for c in col) for col in zip(header, *rows)]
-    for cells in [header, *rows]:
-        print("  ".join(c.ljust(w) for c, w in zip(cells, widths)).rstrip())
+    sections = _sections(r, a)
+    if not sections and not _headline(r, a):
+        print("Clean.")
+    for heading, items in sections:
+        print(f"\n{heading}")
+        for where, what, rule in items:
+            print(f"  {where:<20} {what}")
+            print(f"  {'':<20} \u201c{_cell(rule)}\u201d")
 
 
 def _print_md(r: Report, a):
-    removed, findings = _shown(r, a)
     print("**agentgc**")
-    for line in _summary(r, a) or ["clean"]:
+    for line in _headline(r, a):
         print(f"- {line}")
-    if not (removed or findings):
-        return
-    print("\n| | Where | Check | Detail | Rule |\n|---|---|---|---|---|")
-    for f in removed + findings:
-        print(f"| {ICON[f.level].strip()} | `{f.file}:L{f.line}` | {f.kind} | {_cell(f.detail)} | {_cell(f.unit.short(70))} |")
+    sections = _sections(r, a)
+    if not sections and not _headline(r, a):
+        print("- Clean.")
+    for heading, items in sections:
+        print(f"\n**{heading}**")
+        for where, what, rule in items:
+            print(f"- `{where}` — {what}" if what else f"- `{where}`")
+            print(f"  > {_cell(rule)}")
 
 
 def _cell(s: str) -> str:
