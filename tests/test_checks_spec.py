@@ -133,3 +133,11 @@ def test_dropping_an_import_is_one_finding_not_one_per_unit(repo):
     r = repo.run(base="main")
     assert removed_kinds(r) == (["unloaded file"], [])
     assert "20 units" in r.removed.shown[0].detail
+
+
+def test_unknown_base_ref_fails_loudly_instead_of_reporting_nothing_removed(repo):
+    import pytest
+    from agentgc.run import BadRef
+    repo.write({"CLAUDE.md": "# C\n\n" + RULE}).commit()
+    with pytest.raises(BadRef):
+        repo.run(base="master")

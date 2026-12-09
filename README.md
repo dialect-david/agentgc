@@ -11,7 +11,10 @@ agentgc --fix            # apply mechanical fixes; git diff is the review, git i
 agentgc --fix --force    # allow deleting >25% of a file (breaker trips at 8+ lines)
 agentgc --verbose        # list removed units that were classed silent
 agentgc --base main --llm   # ask Claude whether each removed unit survives in the new file
+agentgc --format md         # summary + table, paste into a PR comment
 ```
+
+Output leads with what to do: rules to read, refs to fix, refs needing a hand. Unknown `--base` ref exits 2.
 
 Exit 0 clean, 1 errors. Stdlib only.
 

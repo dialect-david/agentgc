@@ -54,7 +54,13 @@ def _units(files, read, repo) -> list[Unit]:
     return out
 
 
+class BadRef(Exception):
+    pass
+
+
 def _removed(root, repo, base, head_units, head_loaded) -> checks.Removed:
+    if subprocess.run(["git", "rev-parse", "--verify", "-q", base], cwd=root, capture_output=True).returncode:
+        raise BadRef(f"unknown git ref: {base}")
     base_files = groups.rule_files(_git_ls(root, base))
     read = lambda f: _git_show(root, base, f)
     base_loaded = groups.loaded_files(base_files, read)
