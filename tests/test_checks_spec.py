@@ -124,3 +124,12 @@ def test_without_claude_md_every_rule_file_is_loaded(repo):
     repo.write({"AGENTS.md": "# A\n"})
     r = repo.run(base="main")
     assert r.unloaded == [] and removed_kinds(r) == (["removed"], [])
+
+
+def test_dropping_an_import_is_one_finding_not_one_per_unit(repo):
+    agents = "# A\n\n" + "".join(f"- Rule number {i} about something specific here\n" for i in range(20))
+    repo.write({"AGENTS.md": agents, "CLAUDE.md": "# C\n\n@AGENTS.md\n"}).commit()
+    repo.write({"CLAUDE.md": "# C\n"})
+    r = repo.run(base="main")
+    assert removed_kinds(r) == (["unloaded file"], [])
+    assert "20 units" in r.removed.shown[0].detail

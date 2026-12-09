@@ -1,8 +1,12 @@
 """Pure checks over units. Every verdict is something the filesystem or git can verify."""
 from dataclasses import dataclass
 
+import re
+
 from .groups import group_of
 from .units import Unit
+
+IMPORT_ONLY = re.compile(r"^\s*@\S+\s*$")
 
 MIN_DUP_LEN = 20  # norm shorter than this is too generic to call a duplicate
 EDIT_SIMILARITY = 0.6  # token Jaccard at or above this = same rule, edited
@@ -42,11 +46,19 @@ def check_units(units: list[Unit], loaded: set[str]) -> list[Finding]:
 
 
 def check_removed(base: list[Unit], head: list[Unit], base_loaded: set[str], head_loaded: set[str]) -> Removed:
-    """Units gone from what the agent loads. Silent when moved, edited, or pointing only at dead refs."""
+    """Units gone from what the agent loads. Silent when moved, edited, or pointing only at dead refs.
+
+    A whole file dropping out of the loaded set (an @import removed) is one finding, not one per unit."""
     head_norms = {u.norm for u in head if u.file in head_loaded}
     shown, silent = [], []
+    for f in sorted(base_loaded - head_loaded):
+        units = [u for u in base if u.file == f]
+        if units:
+            shown.append(Finding("ERR", "unloaded file", units[0], f"{f}: {len(units)} units no longer loaded (@import removed?)"))
     for u in base:
-        if u.file not in base_loaded or u.norm in head_norms:
+        if u.file not in base_loaded or u.file not in head_loaded or u.norm in head_norms:
+            continue
+        if IMPORT_ONLY.match(u.text):  # the import line is reported via "unloaded file"
             continue
         if any(_similar(u.norm, h) for h in head_norms):
             silent.append((u, "edited"))
