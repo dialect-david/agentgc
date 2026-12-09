@@ -57,7 +57,7 @@ def _summary(r: Report, a) -> list[str]:
     fixable = len(r.fixable)
     manual = [f for f in findings if f.level == "ERR" and not f.fix]
     if fixable:
-        out.append(f"{fixable} stale refs" + (" fixed" if a.fix else " — run with --fix"))
+        out.append(f"{fixable} unit{'s' if fixable > 1 else ''} with stale refs" + (" fixed" if a.fix else " — run with --fix"))
     if manual:
         n = len(manual)
         out.append(f"{n} dead ref{'s' if n > 1 else ''} need{'' if n > 1 else 's'} a hand (unit also has live refs)")
@@ -68,19 +68,25 @@ def _summary(r: Report, a) -> list[str]:
 
 def _print(r: Report, a):
     removed, findings = _shown(r, a)
-    multi = len(r.files) > 1
     for line in _summary(r, a) or ["clean"]:
         print(line)
     if a.verbose and r.removed and r.removed.silent:
         print()
         for u, why in r.removed.silent:
             print(f"   {u.file}:L{u.start:<5} {why:<12} \"{u.short()}\"")
-    if removed or findings:
+    if rows := [_row(f) for f in removed + findings]:
         print()
-    for f in removed + findings:
-        loc = f"{f.file}:L{f.line}" if multi else f"L{f.line}"
-        print(f"{ICON[f.level]} {loc:<22} {f.kind:<16} {f.detail}")
-        print(f"   \"{f.unit.short()}\"")
+        _table(["", "Where", "Check", "Detail", "Rule"], rows)
+
+
+def _row(f) -> list[str]:
+    return [ICON[f.level].strip(), f"{f.file}:L{f.line}", f.kind, f.detail, _cell(f.unit.short(60))]
+
+
+def _table(header: list[str], rows: list[list[str]]):
+    widths = [max(len(c) for c in col) for col in zip(header, *rows)]
+    for cells in [header, *rows]:
+        print("  ".join(c.ljust(w) for c, w in zip(cells, widths)).rstrip())
 
 
 def _print_md(r: Report, a):
