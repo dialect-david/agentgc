@@ -53,5 +53,4 @@ agentgc/fix.py      the only writer
 agentgc/run.py      orchestration → Report
 agentgc/cli.py      printing
 tests/              spec, one test per table row
-docs/design.md      why
 ```
