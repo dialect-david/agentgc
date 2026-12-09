@@ -3,7 +3,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import checks, fix, groups
+from . import checks, fix, groups, llm
 from .refs import Repo, extract
 from .units import Unit, parse
 
@@ -17,18 +17,20 @@ class Report:
     removed: checks.Removed | None = None
     applied: int = 0
     refused: list[fix.Refused] = field(default_factory=list)
+    audit: list[checks.Finding] = field(default_factory=list)
 
     @property
     def errors(self):
         shown = self.removed.shown if self.removed else []
-        return [f for f in shown + self.findings if f.level == "ERR"]
+        return [f for f in shown + self.findings + self.audit if f.level == "ERR"]
 
     @property
     def fixable(self):
         return [f for f in self.findings if f.fix]
 
 
-def run(root: Path, base: str | None = None, do_fix: bool = False, force: bool = False) -> Report:
+def run(root: Path, base: str | None = None, do_fix: bool = False, force: bool = False,
+        use_llm: bool = False, llm_runner=None) -> Report:
     repo = Repo(root)
     files = groups.rule_files(repo.files)
     loaded = groups.loaded_files(files, repo.read)
@@ -36,6 +38,9 @@ def run(root: Path, base: str | None = None, do_fix: bool = False, force: bool =
     report = Report(files, [f for f in files if f not in loaded], units, checks.check_units(units, loaded))
     if base:
         report.removed = _removed(root, repo, base, units, loaded)
+        if use_llm:
+            head_files = {f: repo.read(f) or "" for f in sorted(loaded)}
+            report.audit = llm.audit([f.unit for f in report.removed.shown], head_files, llm_runner)
     if do_fix and report.fixable:
         report.applied, report.refused = fix.apply(root, report.findings, force)
     return report

@@ -10,6 +10,7 @@ agentgc --base main      # also: what this branch removed from what Claude Code 
 agentgc --fix            # apply mechanical fixes; git diff is the review, git is the undo
 agentgc --fix --force    # allow deleting >25% of a file (breaker trips at 8+ lines)
 agentgc --verbose        # list removed units that were classed silent
+agentgc --base main --llm   # ask Claude whether each removed unit survives in the new file
 ```
 
 Exit 0 clean, 1 errors. Stdlib only.
@@ -42,6 +43,21 @@ AGENTS.md without an import is reported once as not loaded. With no CLAUDE.md at
 
 **Breaker** = `--fix` refuses to delete ≥8 lines that are also >25% of a file. `--force` overrides.
 
+## `--llm` (optional)
+
+For rewrites, where text matching can't pair old rules with new. Runs `claude -p` (your Claude Code
+auth, no API key) once, over exactly the units the core classed as removed, against the line-numbered
+new file. One JSON verdict per old rule:
+
+| Verdict | Shown as | Meaning |
+|---|---|---|
+| absent | ❌ | no equivalent in the new file |
+| weakened | ⚠ + cited line | present but softer, narrower, or lost its reason |
+| covered | ✓ only with `--verbose` | same obligation at the cited line |
+| no verdict | ⚠ | model skipped it; never assumed covered |
+
+Spot-check a few `covered` citations; if one is wrong, distrust the run. Never part of `--fix`.
+
 ## Layout
 
 ```
@@ -50,6 +66,7 @@ agentgc/refs.py     extract refs, Repo oracle
 agentgc/groups.py   consumer groups
 agentgc/checks.py   Finding, check_units, check_removed
 agentgc/fix.py      the only writer
+agentgc/llm.py      --llm coverage audit via claude -p
 agentgc/run.py      orchestration → Report
 agentgc/cli.py      printing
 tests/              spec, one test per table row
