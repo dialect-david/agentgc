@@ -1,0 +1,16 @@
+[project]
+name = "agentgc"
+version = "0.1.0"
+description = "Find dead weight in AGENTS.md / CLAUDE.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+agentgc = "agentgc.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

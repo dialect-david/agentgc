@@ -1,0 +1,126 @@
+"""One test per row of the README checks table. Test names are the spec."""
+from conftest import kinds, removed_kinds
+
+RULE = "- Push is manual. Report the commit and stop; David pushes.\n"
+
+
+# ---- whole-file checks ----
+
+def test_path_moved_with_unique_basename_match_is_moved_ref(repo):
+    repo.write({"src/voice/models.ts": "", "CLAUDE.md": "# C\n\n- see `models.ts`\n"})
+    r = repo.run()
+    assert kinds(r) == ["moved ref"]
+    assert r.findings[0].fix == ("rewrite", "models.ts", "src/voice/models.ts")
+
+
+def test_path_moved_with_ambiguous_basename_is_dead_ref(repo):
+    repo.write({"a/models.ts": "", "b/models.ts": "", "CLAUDE.md": "# C\n\n- see `models.ts`\n"})
+    assert kinds(repo.run()) == ["dead ref"]
+
+
+def test_nonexistent_path_is_dead_ref_and_deletable_when_unit_has_no_live_refs(repo):
+    repo.write({"CLAUDE.md": "# C\n\n- see `docs/gone.md` for history\n"})
+    r = repo.run()
+    assert kinds(r) == ["dead ref"]
+    assert r.findings[0].fix == ("delete",)
+
+
+def test_dead_ref_beside_live_ref_is_reported_but_not_deletable(repo):
+    repo.write({"src/a.py": "", "CLAUDE.md": "# C\n\n- `src/a.py` replaced `src/old.py`\n"})
+    r = repo.run()
+    assert kinds(r) == ["dead ref"]
+    assert r.findings[0].fix is None
+
+
+def test_npm_script_missing_from_package_json_is_dead_ref(repo):
+    repo.write({"package.json": '{"scripts": {"test": "x"}}', "CLAUDE.md": "# C\n\n- run `npm run typecheck`\n"})
+    assert kinds(repo.run()) == ["dead ref"]
+
+
+def test_make_target_missing_from_makefile_is_dead_ref(repo):
+    repo.write({"Makefile": "build:\n\techo\n", "CLAUDE.md": "# C\n\n- run `make deploy`\n"})
+    assert kinds(repo.run()) == ["dead ref"]
+
+
+def test_exact_duplicate_within_a_file_is_dup_and_later_copy_deletable(repo):
+    repo.write({"CLAUDE.md": "# C\n\n- Prefer small functions over large ones always\n- Prefer small functions over large ones always\n"})
+    r = repo.run()
+    assert kinds(r) == ["dup"]
+    assert r.findings[0].unit.start == 4 and r.findings[0].fix == ("delete",)
+
+
+def test_duplicate_across_claude_and_imported_file_is_dup(repo):
+    repo.write({"AGENTS.md": "# A\n\n" + RULE, "CLAUDE.md": "# C\n\n@AGENTS.md\n\n" + RULE})
+    assert kinds(repo.run()) == ["dup"]
+
+
+def test_duplicate_across_claude_and_unimported_agents_is_not_dup(repo):
+    """The 58-line incident. AGENTS.md and CLAUDE.md are different consumers."""
+    repo.write({"AGENTS.md": "# A\n\n" + RULE, "CLAUDE.md": "# C\n\n" + RULE})
+    r = repo.run()
+    assert kinds(r) == []
+    assert r.unloaded == ["AGENTS.md"]
+
+
+def test_short_units_are_never_duplicates(repo):
+    repo.write({"CLAUDE.md": "# C\n\n- Be terse\n- Be terse\n"})
+    assert kinds(repo.run()) == []
+
+
+# ---- removed (--base) checks ----
+
+def test_removed_rule_still_present_in_loaded_file_is_silent(repo):
+    repo.write({"CLAUDE.md": "# C\n\n## A\n" + RULE + "\n## B\n" + RULE}).commit()
+    repo.write({"CLAUDE.md": "# C\n\n## A\n" + RULE})
+    assert removed_kinds(repo.run(base="main")) == ([], [])
+
+
+def test_removed_rule_surviving_only_in_unimported_agents_is_shown(repo):
+    repo.write({"AGENTS.md": "# A\n\n" + RULE, "CLAUDE.md": "# C\n\n" + RULE}).commit()
+    repo.write({"CLAUDE.md": "# C\n"})
+    assert removed_kinds(repo.run(base="main")) == (["removed"], [])
+
+
+def test_removed_rule_surviving_in_imported_agents_is_silent(repo):
+    repo.write({"AGENTS.md": "# A\n\n" + RULE, "CLAUDE.md": "# C\n\n@AGENTS.md\n\n" + RULE}).commit()
+    repo.write({"CLAUDE.md": "# C\n\n@AGENTS.md\n"})
+    assert removed_kinds(repo.run(base="main")) == ([], [])
+
+
+def test_removed_rule_with_high_token_overlap_to_current_unit_is_edited(repo):
+    repo.write({"src/t/paths.ts": "", "CLAUDE.md": "# C\n\n- No generic names; name files by content (`paths.ts`)\n"}).commit()
+    repo.write({"CLAUDE.md": "# C\n\n- No generic names; name files by content (`src/t/paths.ts`)\n"})
+    assert removed_kinds(repo.run(base="main")) == ([], ["edited"])
+
+
+def test_removed_unit_whose_refs_are_all_dead_is_silent_cleanup(repo):
+    repo.write({"CLAUDE.md": "# C\n\n- See `docs/old-arch.md` for history\n"}).commit()
+    repo.write({"CLAUDE.md": "# C\n"})
+    assert removed_kinds(repo.run(base="main")) == ([], ["dead refs"])
+
+
+def test_removed_unit_with_no_refs_is_shown(repo):
+    repo.write({"CLAUDE.md": "# C\n\n" + RULE}).commit()
+    repo.write({"CLAUDE.md": "# C\n"})
+    assert removed_kinds(repo.run(base="main")) == (["removed"], [])
+
+
+def test_removed_unit_with_live_refs_is_shown_with_refs(repo):
+    repo.write({"scripts/migrate.sh": "", "CLAUDE.md": "# C\n\n- Run `scripts/migrate.sh` before seeding\n"}).commit()
+    repo.write({"CLAUDE.md": "# C\n"})
+    r = repo.run(base="main")
+    assert removed_kinds(r) == (["removed"], [])
+    assert r.removed.shown[0].detail == "scripts/migrate.sh"
+
+
+def test_removed_from_unimported_agents_is_ignored(repo):
+    repo.write({"AGENTS.md": "# A\n\n" + RULE, "CLAUDE.md": "# C\n"}).commit()
+    repo.write({"AGENTS.md": "# A\n"})
+    assert removed_kinds(repo.run(base="main")) == ([], [])
+
+
+def test_without_claude_md_every_rule_file_is_loaded(repo):
+    repo.write({"AGENTS.md": "# A\n\n" + RULE}).commit()
+    repo.write({"AGENTS.md": "# A\n"})
+    r = repo.run(base="main")
+    assert r.unloaded == [] and removed_kinds(r) == (["removed"], [])
