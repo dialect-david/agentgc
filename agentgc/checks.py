@@ -18,7 +18,7 @@ class Finding:
     kind: str
     unit: Unit
     detail: str = ""
-    fix: tuple | None = None  # ("delete",) | ("rewrite", old, new)
+    fix: tuple | None = None  # ("delete",) | ("rewrite", [(old, new), ...])
 
     @property
     def file(self):
@@ -71,9 +71,9 @@ def check_removed(base: list[Unit], head: list[Unit], base_loaded: set[str], hea
 
 def _ref_findings(u: Unit) -> list[Finding]:
     out = []
-    for ref, r in u.refs.items():
-        if r.status == "moved":
-            out.append(Finding("WARN", "moved ref", u, f"{ref} → {r.target}", ("rewrite", ref, r.target)))
+    if moved := [(ref, r.target) for ref, r in u.refs.items() if r.status == "moved"]:
+        detail = "; ".join(f"{old} → {new}" for old, new in moved)
+        out.append(Finding("WARN", "moved ref", u, detail, ("rewrite", moved)))
     if dead := _dead(u):
         deletable = not _live(u)
         note = "" if deletable else "  (kept: other live refs)"

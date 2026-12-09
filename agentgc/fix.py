@@ -60,7 +60,7 @@ def _too_many(deletes: set[int], lines: list[str]) -> bool:
 
 
 def _rewrite(lines: list[str], f: Finding):
-    _, old, new = f.fix
-    pat = re.compile(rf"(?<![\w/.-]){re.escape(old)}(?![\w/.-])")
-    for i in range(f.unit.start - 1, f.unit.end):
-        lines[i] = pat.sub(new, lines[i])
+    for old, new in f.fix[1]:
+        pat = re.compile(rf"(?<![\w/.-]){re.escape(old)}(?![\w/.-])")
+        for i in range(f.unit.start - 1, f.unit.end):
+            lines[i] = pat.sub(new, lines[i])

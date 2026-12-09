@@ -10,7 +10,14 @@ def test_path_moved_with_unique_basename_match_is_moved_ref(repo):
     repo.write({"src/voice/models.ts": "", "CLAUDE.md": "# C\n\n- see `models.ts`\n"})
     r = repo.run()
     assert kinds(r) == ["moved ref"]
-    assert r.findings[0].fix == ("rewrite", "models.ts", "src/voice/models.ts")
+    assert r.findings[0].fix == ("rewrite", [("models.ts", "src/voice/models.ts")])
+
+
+def test_several_moved_paths_in_one_unit_is_one_finding(repo):
+    repo.write({"src/a/x.ts": "", "src/b/y.ts": "", "CLAUDE.md": "# C\n\n- see `x.ts` and `y.ts`\n"})
+    r = repo.run(do_fix=True)
+    assert len(r.findings) == 1 and r.applied == 1
+    assert repo.read("CLAUDE.md") == "# C\n\n- see `src/a/x.ts` and `src/b/y.ts`\n"
 
 
 def test_path_moved_with_ambiguous_basename_is_dead_ref(repo):
