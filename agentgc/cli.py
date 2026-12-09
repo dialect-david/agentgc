@@ -33,6 +33,8 @@ def _args(argv):
     ap.add_argument("--force", action="store_true", help="allow --fix to delete >25%% of a file")
     ap.add_argument("--verbose", action="store_true", help="also list silent removed units and llm 'covered' rows")
     ap.add_argument("--format", choices=["text", "md"], default="text", help="md = paste into a PR comment")
+    ap.add_argument("--annotate", action="store_true",
+                    help="with --base: write a copy of the old file with each verdict as a comment under its rule")
     ap.add_argument("--llm", action="store_true", help="with --base: ask `claude -p` whether each removed unit survives in the new file")
     return ap.parse_args(argv)
 
@@ -97,6 +99,7 @@ def _headline(r: Report, a) -> list[str]:
 
 
 def _print(r: Report, a):
+    """Compiler-style: one `path:line: message` per finding, clickable in IDE terminals."""
     for line in _headline(r, a):
         print(line)
     sections = _sections(r, a)
@@ -105,8 +108,38 @@ def _print(r: Report, a):
     for heading, items in sections:
         print(f"\n{heading}")
         for where, what, rule in items:
-            print(f"  {where:<20} {what}")
-            print(f"  {'':<20} \u201c{_cell(rule)}\u201d")
+            path, _, line = where.partition(" line ")
+            print(f"{path}:{line}: {what or heading.rstrip('0123456789 ()').lower()}")
+    if a.annotate and r.removed is not None:
+        for path in _write_annotated(r, a):
+            print(f"\nannotated {a.base} copy: {path}")
+
+
+def _write_annotated(r: Report, a) -> list[str]:
+    """Base-side files with each removed rule's verdict inserted as a comment beneath it."""
+    import tempfile
+    from .run import _git_show
+    notes: dict[tuple[str, int], str] = {}
+    for f in (r.audit or (r.removed.shown if r.removed else [])):
+        if f.level == "INFO" and not a.verbose:
+            continue
+        label = {"llm: absent": "GONE", "llm: weakened": "WEAKENED", "llm: covered": "covered",
+                 "llm: no verdict": "NO VERDICT", "removed": "REMOVED"}.get(f.kind, f.kind)
+        notes[(f.file, f.unit.end)] = f"<!-- agentgc: {label}" + (f" — {f.detail}" if f.detail else "") + " -->"
+    out = []
+    root = Path(a.path).resolve()
+    tmp = Path(tempfile.mkdtemp(prefix="agentgc-"))
+    for file in sorted({f for f, _ in notes}):
+        text = _git_show(root, a.base, file)
+        if text is None:
+            continue
+        lines = text.splitlines()
+        for n in sorted((n for f, n in notes if f == file), reverse=True):
+            lines.insert(n, notes[(file, n)])
+        dest = tmp / file.replace("/", "__")
+        dest.write_text("\n".join(lines) + "\n")
+        out.append(str(dest))
+    return out
 
 
 def _print_md(r: Report, a):

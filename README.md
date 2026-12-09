@@ -11,11 +11,14 @@ agentgc --fix            # apply mechanical fixes; git diff is the review, git i
 agentgc --fix --force    # allow deleting >25% of a file (breaker trips at 8+ lines)
 agentgc --verbose        # list removed units that were classed silent
 agentgc --base main --llm   # ask Claude whether each removed unit survives in the new file
-agentgc --format md         # summary + table, paste into a PR comment
+agentgc --format md         # summary + bullets, paste into a PR comment
+agentgc --base main --annotate   # write a copy of the OLD file with each verdict as a comment under its rule
 ```
 
-Output is grouped by what you do next: removed rules to read, fixes `--fix` will apply, things that
-need a human. Plain sentences, one quoted rule each. Unknown `--base` ref exits 2.
+Output is grouped by what you do next, one `path:line: message` per finding so IDE terminals make it
+clickable. Removed-rule lines refer to the `--base` file; `--annotate` writes that file with the verdicts
+inlined as `<!-- agentgc: … -->` comments to a temp path, for a side-by-side in your editor. Unknown
+`--base` ref exits 2.
 
 Exit 0 clean, 1 errors. Stdlib only.
 
