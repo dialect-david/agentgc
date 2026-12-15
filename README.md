@@ -40,7 +40,7 @@ Every row is a test in `tests/`. Every verdict is something the filesystem or gi
 
 **Unit** = one bullet or one blank-line-delimited paragraph. Headings split; fenced code stays inside its unit.
 
-**Consumer group** = the files one agent loads. Claude Code: CLAUDE.md plus transitive `@imports`.
+**Consumer group** = the files one agent loads. Claude Code: CLAUDE.md plus transitive `@imports`. Every file in the group is checked, including imported docs outside the rule-file names.
 Any other rule file is its own group. Duplicates and "still present" are judged within a group only.
 AGENTS.md without an import is reported once as not loaded. With no CLAUDE.md at all, every rule file is loaded.
 

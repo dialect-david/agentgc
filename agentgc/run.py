@@ -34,7 +34,7 @@ def run(root: Path, base: str | None = None, do_fix: bool = False, force: bool =
     repo = Repo(root)
     files = groups.rule_files(repo.files)
     loaded = groups.loaded_files(files, repo.read)
-    units = _units(files, repo.read, repo)
+    units = _units(sorted(set(files) | loaded), repo.read, repo)
     report = Report(files, [f for f in files if f not in loaded], units, checks.check_units(units, loaded))
     if base:
         report.removed = _removed(root, repo, base, units, loaded)
@@ -64,7 +64,7 @@ def _removed(root, repo, base, head_units, head_loaded) -> checks.Removed:
     base_files = groups.rule_files(_git_ls(root, base))
     read = lambda f: _git_show(root, base, f)
     base_loaded = groups.loaded_files(base_files, read)
-    base_units = _units(base_files, read, repo)
+    base_units = _units(sorted(set(base_files) | base_loaded), read, repo)
     return checks.check_removed(base_units, head_units, base_loaded, head_loaded)
 
 

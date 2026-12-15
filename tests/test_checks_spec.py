@@ -148,3 +148,24 @@ def test_unknown_base_ref_fails_loudly_instead_of_reporting_nothing_removed(repo
     repo.write({"CLAUDE.md": "# C\n\n" + RULE}).commit()
     with pytest.raises(BadRef):
         repo.run(base="master")
+
+
+# ---- imported docs are checked, not just counted as loaded ----
+
+def test_units_in_transitively_imported_doc_are_checked(repo):
+    repo.write({
+        "scripts/lint.sh": "",
+        "CLAUDE.md": "# C\n\n@AGENTS.md\n",
+        "AGENTS.md": "# A\n\n@docs/agent/style.md\n",
+        "docs/agent/style.md": "- Run `scripts/lint.sh` before every commit\n- Run `scripts/lint.sh` before every commit\n- see `docs/agent/gone.md`\n",
+    })
+    r = repo.run()
+    assert r.unloaded == []
+    assert kinds(r) == ["dead ref", "dup"]
+
+
+def test_rule_removed_from_imported_doc_is_reported(repo):
+    repo.write({"CLAUDE.md": "# C\n\n@docs/rules.md\n", "docs/rules.md": "# R\n\n" + RULE}).commit()
+    repo.write({"docs/rules.md": "# R\n"})
+    shown, silent = removed_kinds(repo.run(base="main"))
+    assert shown == ["removed"] and silent == []
