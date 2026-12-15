@@ -50,6 +50,8 @@ AGENTS.md without an import is reported once as not loaded. With no CLAUDE.md at
 `@import`; `npm run x` / `yarn x` / `pnpm x`; `make x`. Not references: URLs, domains, `@scope/pkg`,
 `.ts`-style extension mentions, templates (incl. `...`), versions, `/slash-commands`, git `refs/`, `@imports` inside
 code spans, and slash-only tokens like `tools/list` whose first segment is not a directory in the repo.
+Code symbols, class names, and build-plugin tasks (Gradle) are never checked: only things the filesystem or
+`package.json` / `Makefile` can answer.
 
 **Breaker** = `--delete` refuses to delete ≥8 lines that are also >25% of a file. `--force` overrides.
 

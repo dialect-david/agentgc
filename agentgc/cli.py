@@ -80,7 +80,7 @@ def _item(f, what: str):
 
 def _plain(f) -> str:
     if f.kind == "moved ref":
-        return "; ".join(f"{o} is now {n}" for o, n in f.fix[1])
+        return "; ".join(f"{o} isn't there; the only {Path(o).name} is {n}" for o, n in f.fix[1])
     if f.kind == "dead ref":
         refs = f.detail.split("  (")[0]
         return f"{refs} doesn't exist" + ("" if f.fix else "; left in place because the line also points at things that exist")
