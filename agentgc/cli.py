@@ -32,7 +32,7 @@ def _args(argv):
     ap.add_argument("--fix", action="store_true", help="rewrite moved paths in place")
     ap.add_argument("--delete", action="store_true", help="with --fix: also delete units whose refs are all dead, and duplicates")
     ap.add_argument("--force", action="store_true", help="allow --delete to remove >25%% of a file")
-    ap.add_argument("--verbose", action="store_true", help="also list silent removed units and llm 'covered' rows")
+    ap.add_argument("--verbose", action="store_true", help="also list ambiguous refs, silent removed units, and llm 'covered' rows")
     ap.add_argument("--format", choices=["text", "md"], default="text", help="md = paste into a PR comment")
     ap.add_argument("--annotate", action="store_true",
                     help="with --base: write a copy of the old file with each verdict as a comment under its rule")
@@ -65,11 +65,14 @@ def _sections(r: Report, a) -> list[tuple[str, list[tuple[str, str, str]]]]:
                     [(f"{u.file} line {u.start}", why, u.short(70)) for u, why in r.removed.silent]))
     auto = [f for f in r.findings if f.fix and f.fix[0] == "rewrite"]
     dele = [f for f in r.findings if f.fix and f.fix[0] == "delete"]
-    hand = [f for f in r.findings if not f.fix]
+    hand = [f for f in r.findings if not f.fix and f.level != "INFO"]
+    info = [f for f in r.findings if f.level == "INFO"]
     out.append((("Fixed automatically" if a.fix else "Fix automatically with --fix") + f" ({len(auto)})",
                 [_item(f, _plain(f)) for f in auto]))
     out.append((("Deleted" if a.fix and a.delete else "Delete with --fix --delete") + f" ({len(dele)})",
                 [_item(f, _plain(f)) for f in dele]))
+    if a.verbose:
+        out.append((f"Fine, but could be more specific ({len(info)})", [_item(f, _plain(f)) for f in info]))
     out.append((f"Needs a human ({len(hand)})", [_item(f, _plain(f)) for f in hand]))
     return [(h, items) for h, items in out if items]
 

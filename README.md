@@ -10,7 +10,7 @@ agentgc --base main      # also: what this branch removed from what Claude Code 
 agentgc --fix            # rewrite moved paths in place; git diff is the review, git is the undo
 agentgc --fix --delete   # also delete dead-ref units and duplicates
 agentgc --fix --delete --force   # allow deleting >25% of a file (breaker trips at 8+ lines)
-agentgc --verbose        # list removed units that were classed silent
+agentgc --verbose        # also list ambiguous refs and removed units that were classed silent
 agentgc --base main --llm   # ask Claude whether each removed unit survives in the new file
 agentgc --format md         # summary + bullets, paste into a PR comment
 agentgc --base main --annotate   # write a copy of the OLD file with each verdict as a comment under its rule
@@ -32,7 +32,7 @@ Every row is a test in `tests/`. Every verdict is something the filesystem or gi
 | Unit | Check | Output | `--fix` |
 |---|---|---|---|
 | any | path moved, basename matches exactly one file | ⚠ moved ref | rewrite path |
-| any | path gone, basename matches several files | ⚠ ambiguous ref | — |
+| any | path gone, basename matches several files | `--verbose` only: ambiguous ref | — |
 | any | path / `npm run x` / `make x` doesn't exist | ❌ dead ref | `--delete`: unit, only if all its refs are dead |
 | any | exact duplicate within the same consumer group | ❌ dup of L<n> | `--delete`: later copy |
 | removed (`--base`) | same text still in a loaded file | silent | — |

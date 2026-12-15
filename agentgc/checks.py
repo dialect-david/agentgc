@@ -76,7 +76,7 @@ def _ref_findings(u: Unit) -> list[Finding]:
         out.append(Finding("WARN", "moved ref", u, detail, ("rewrite", moved)))
     if amb := [(ref, r.target) for ref, r in u.refs.items() if r.status == "ambiguous"]:
         detail = "; ".join(f"{ref}: {hits}" for ref, hits in amb)
-        out.append(Finding("WARN", "ambiguous ref", u, detail))
+        out.append(Finding("INFO", "ambiguous ref", u, detail))
     if dead := _dead(u):
         deletable = not _live(u)
         note = "" if deletable else "  (kept: other live refs)"
