@@ -6,7 +6,7 @@ Finds dead weight in AGENTS.md / CLAUDE.md. One command, no config, no prompts, 
 uv tool install .        # or: python -m agentgc
 
 agentgc                  # whole file
-agentgc --base main      # also: what this branch removed from what Claude Code loads
+agentgc --base main      # also: what this branch removed from what Claude Code loads, and code symbols it deleted
 agentgc --fix            # rewrite moved paths in place; git diff is the review, git is the undo
 agentgc --fix --delete   # also delete dead-ref units and duplicates
 agentgc --fix --delete --force   # allow deleting >25% of a file (breaker trips at 8+ lines)
@@ -35,6 +35,7 @@ Every row is a test in `tests/`. Every verdict is something the filesystem or gi
 | any | path gone, basename matches several files | `--verbose` only: ambiguous ref | — |
 | any | path / `npm run x` / `make x` doesn't exist | ❌ dead ref | `--delete`: unit, only if all its refs are dead |
 | any | exact duplicate within the same consumer group | ❌ dup of L<n> | `--delete`: later copy |
+| any (`--base`) | backticked code symbol was in the code at base, is nowhere now | ❌ dead symbol | — |
 | removed (`--base`) | same text still in a loaded file | silent | — |
 | removed (`--base`) | ≥60% token overlap with a current unit | silent: edited | — |
 | removed (`--base`) | all refs dead | silent: dead refs | — |
@@ -50,8 +51,10 @@ AGENTS.md without an import is reported once as not loaded. With no CLAUDE.md at
 `@import`; `npm run x` / `yarn x` / `pnpm x`; `make x`. Not references: URLs, domains, `@scope/pkg`,
 `.ts`-style extension mentions, templates (incl. `...`), versions, `/slash-commands`, git `refs/`, `@imports` inside
 code spans, and slash-only tokens like `tools/list` whose first segment is not a directory in the repo.
-Code symbols, class names, and build-plugin tasks (Gradle) are never checked: only things the filesystem or
-`package.json` / `Makefile` can answer.
+**Symbol** = backticked `CamelCase`, `snake_case`, or `@Annotation`. Checked only with `--base`: dead when
+`git grep -w` finds it at the base ref and not in the working tree, rule files excluded. Grep alone can't tell
+a deleted symbol from a library one, so whole-file mode never reports symbols. Build-plugin tasks (Gradle) are
+never checked.
 
 **Breaker** = `--delete` refuses to delete ≥8 lines that are also >25% of a file. `--force` overrides.
 

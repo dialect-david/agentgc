@@ -3,7 +3,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import checks, fix, groups, llm
+from . import checks, fix, groups, llm, symbols
 from .refs import Repo, extract
 from .units import Unit, parse
 
@@ -38,6 +38,7 @@ def run(root: Path, base: str | None = None, do_fix: bool = False, delete: bool 
     report = Report(files, [f for f in files if f not in loaded], units, checks.check_units(units, loaded))
     if base:
         report.removed = _removed(root, repo, base, units, loaded)
+        report.findings += symbols.check_symbols(root, base, units, set(files) | loaded)
         if use_llm:
             head_files = {f: repo.read(f) or "" for f in sorted(loaded)}
             report.audit = llm.audit([f.unit for f in report.removed.shown], head_files, llm_runner)

@@ -89,6 +89,8 @@ def _plain(f) -> str:
         return f"{refs} doesn't exist" + ("" if f.fix else "; left in place because the line also points at things that exist")
     if f.kind == "ambiguous ref":
         return "; ".join(f"{ref} could be any of {hits}" for ref, hits in (d.split(": ", 1) for d in f.detail.split("; ")))
+    if f.kind == "dead symbol":
+        return f"{f.detail} no longer appears anywhere in the code (it did at the base ref)"
     if f.kind == "dup":
         return f"duplicate {f.detail}"
     return f.detail
