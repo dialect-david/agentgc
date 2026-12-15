@@ -7,8 +7,9 @@ uv tool install .        # or: python -m agentgc
 
 agentgc                  # whole file
 agentgc --base main      # also: what this branch removed from what Claude Code loads
-agentgc --fix            # apply mechanical fixes; git diff is the review, git is the undo
-agentgc --fix --force    # allow deleting >25% of a file (breaker trips at 8+ lines)
+agentgc --fix            # rewrite moved paths in place; git diff is the review, git is the undo
+agentgc --fix --delete   # also delete dead-ref units and duplicates
+agentgc --fix --delete --force   # allow deleting >25% of a file (breaker trips at 8+ lines)
 agentgc --verbose        # list removed units that were classed silent
 agentgc --base main --llm   # ask Claude whether each removed unit survives in the new file
 agentgc --format md         # summary + bullets, paste into a PR comment
@@ -22,7 +23,7 @@ inlined as `<!-- agentgc: … -->` comments to a temp path, for a side-by-side i
 
 Exit 0 clean, 1 errors. Stdlib only.
 
-Workflow: `agentgc` → read → `agentgc --fix` → `git diff` → commit.
+Workflow: `agentgc` → read → `agentgc --fix [--delete]` → `git diff` → commit.
 
 ## Checks
 
@@ -31,8 +32,9 @@ Every row is a test in `tests/`. Every verdict is something the filesystem or gi
 | Unit | Check | Output | `--fix` |
 |---|---|---|---|
 | any | path moved, basename matches exactly one file | ⚠ moved ref | rewrite path |
-| any | path / `npm run x` / `make x` doesn't exist | ❌ dead ref | delete unit, only if all its refs are dead |
-| any | exact duplicate within the same consumer group | ❌ dup of L<n> | delete later copy |
+| any | path gone, basename matches several files | ⚠ ambiguous ref | — |
+| any | path / `npm run x` / `make x` doesn't exist | ❌ dead ref | `--delete`: unit, only if all its refs are dead |
+| any | exact duplicate within the same consumer group | ❌ dup of L<n> | `--delete`: later copy |
 | removed (`--base`) | same text still in a loaded file | silent | — |
 | removed (`--base`) | ≥60% token overlap with a current unit | silent: edited | — |
 | removed (`--base`) | all refs dead | silent: dead refs | — |
@@ -46,9 +48,10 @@ AGENTS.md without an import is reported once as not loaded. With no CLAUDE.md at
 
 **Reference** = backticked token with a slash or known extension; bare prose token with both;
 `@import`; `npm run x` / `yarn x` / `pnpm x`; `make x`. Not references: URLs, domains, `@scope/pkg`,
-`.ts`-style extension mentions, templates, versions, `/slash-commands`, git `refs/`.
+`.ts`-style extension mentions, templates (incl. `...`), versions, `/slash-commands`, git `refs/`, `@imports` inside
+code spans, and slash-only tokens like `tools/list` whose first segment is not a directory in the repo.
 
-**Breaker** = `--fix` refuses to delete ≥8 lines that are also >25% of a file. `--force` overrides.
+**Breaker** = `--delete` refuses to delete ≥8 lines that are also >25% of a file. `--force` overrides.
 
 ## `--llm` (optional)
 

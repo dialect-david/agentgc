@@ -42,3 +42,8 @@ def test_templates_and_versions_are_not_refs():
 
 def test_slash_commands_and_git_refs_are_not_refs():
     assert ticked("/hooks") is None and ticked("refs/dolt/data") is None
+
+
+def test_ellipsis_path_is_a_template_not_a_ref():
+    assert ticked("src/test/.../conventions/*") is None
+    assert bare("src/test/.../conventions/*") is None

@@ -14,7 +14,7 @@ def main(argv=None) -> int:
         print("--llm needs --base")
         return 2
     try:
-        report = run(Path(a.path).resolve(), base=a.base, do_fix=a.fix, force=a.force, use_llm=a.llm)
+        report = run(Path(a.path).resolve(), base=a.base, do_fix=a.fix, delete=a.delete, force=a.force, use_llm=a.llm)
     except BadRef as e:
         print(e)
         return 2
@@ -29,8 +29,9 @@ def _args(argv):
     ap = argparse.ArgumentParser(prog="agentgc", description="Find dead weight in AGENTS.md / CLAUDE.md.")
     ap.add_argument("path", nargs="?", default=".")
     ap.add_argument("--base", help="git ref; also list units removed since this ref")
-    ap.add_argument("--fix", action="store_true", help="apply mechanical fixes (moved ref, dead ref, dup)")
-    ap.add_argument("--force", action="store_true", help="allow --fix to delete >25%% of a file")
+    ap.add_argument("--fix", action="store_true", help="rewrite moved paths in place")
+    ap.add_argument("--delete", action="store_true", help="with --fix: also delete units whose refs are all dead, and duplicates")
+    ap.add_argument("--force", action="store_true", help="allow --delete to remove >25%% of a file")
     ap.add_argument("--verbose", action="store_true", help="also list silent removed units and llm 'covered' rows")
     ap.add_argument("--format", choices=["text", "md"], default="text", help="md = paste into a PR comment")
     ap.add_argument("--annotate", action="store_true",
@@ -62,10 +63,13 @@ def _sections(r: Report, a) -> list[tuple[str, list[tuple[str, str, str]]]]:
     if a.verbose and r.removed and r.removed.silent:
         out.append((f"Removed but accounted for ({len(r.removed.silent)})",
                     [(f"{u.file} line {u.start}", why, u.short(70)) for u, why in r.removed.silent]))
-    auto = [f for f in r.findings if f.fix]
+    auto = [f for f in r.findings if f.fix and f.fix[0] == "rewrite"]
+    dele = [f for f in r.findings if f.fix and f.fix[0] == "delete"]
     hand = [f for f in r.findings if not f.fix]
     out.append((("Fixed automatically" if a.fix else "Fix automatically with --fix") + f" ({len(auto)})",
                 [_item(f, _plain(f)) for f in auto]))
+    out.append((("Deleted" if a.fix and a.delete else "Delete with --fix --delete") + f" ({len(dele)})",
+                [_item(f, _plain(f)) for f in dele]))
     out.append((f"Needs a human ({len(hand)})", [_item(f, _plain(f)) for f in hand]))
     return [(h, items) for h, items in out if items]
 
@@ -80,6 +84,8 @@ def _plain(f) -> str:
     if f.kind == "dead ref":
         refs = f.detail.split("  (")[0]
         return f"{refs} doesn't exist" + ("" if f.fix else "; left in place because the line also points at things that exist")
+    if f.kind == "ambiguous ref":
+        return "; ".join(f"{ref} could be any of {hits}" for ref, hits in (d.split(": ", 1) for d in f.detail.split("; ")))
     if f.kind == "dup":
         return f"duplicate {f.detail}"
     return f.detail

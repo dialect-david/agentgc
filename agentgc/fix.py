@@ -1,4 +1,4 @@
-"""The only module that writes. Applies mechanical fixes; refuses mass deletion without force."""
+"""The only module that writes. Rewrites by default; deletes only when asked; refuses mass deletion without force."""
 import re
 from pathlib import Path
 
@@ -14,10 +14,10 @@ class Refused(Exception):
         super().__init__(f"would delete {planned}/{total} lines of {file} (>{int(MAX_DELETE_FRACTION * 100)}%)")
 
 
-def apply(root: Path, findings: list[Finding], force: bool = False) -> tuple[int, list[Refused]]:
+def apply(root: Path, findings: list[Finding], delete: bool = False, force: bool = False) -> tuple[int, list[Refused]]:
     """Returns (fixes applied, files refused)."""
     applied, refused = 0, []
-    for file, fs in _by_file(findings).items():
+    for file, fs in _by_file(findings, delete).items():
         try:
             applied += _fix_file(root / file, fs, force)
         except Refused as r:
@@ -25,10 +25,10 @@ def apply(root: Path, findings: list[Finding], force: bool = False) -> tuple[int
     return applied, refused
 
 
-def _by_file(findings) -> dict[str, list[Finding]]:
+def _by_file(findings, delete: bool) -> dict[str, list[Finding]]:
     out: dict[str, list[Finding]] = {}
     for f in findings:
-        if f.fix:
+        if f.fix and (delete or f.fix[0] == "rewrite"):
             out.setdefault(f.file, []).append(f)
     return out
 

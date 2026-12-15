@@ -20,9 +20,9 @@ def test_several_moved_paths_in_one_unit_is_one_finding(repo):
     assert repo.read("CLAUDE.md") == "# C\n\n- see `src/a/x.ts` and `src/b/y.ts`\n"
 
 
-def test_path_moved_with_ambiguous_basename_is_dead_ref(repo):
+def test_path_moved_with_ambiguous_basename_is_ambiguous_ref(repo):
     repo.write({"a/models.ts": "", "b/models.ts": "", "CLAUDE.md": "# C\n\n- see `models.ts`\n"})
-    assert kinds(repo.run()) == ["dead ref"]
+    assert kinds(repo.run()) == ["ambiguous ref"]
 
 
 def test_nonexistent_path_is_dead_ref_and_deletable_when_unit_has_no_live_refs(repo):
@@ -169,3 +169,28 @@ def test_rule_removed_from_imported_doc_is_reported(repo):
     repo.write({"docs/rules.md": "# R\n"})
     shown, silent = removed_kinds(repo.run(base="main"))
     assert shown == ["removed"] and silent == []
+
+
+# ---- field false positives (Kotlin/Spring repo) ----
+
+def test_annotation_in_code_span_is_not_an_import(repo):
+    repo.write({"CLAUDE.md": "# C\n\n- DTOs take `@Validated` and `@JsonIgnoreProperties`\n"})
+    assert kinds(repo.run()) == []
+
+
+def test_bare_annotation_outside_code_span_is_still_an_import(repo):
+    repo.write({"CLAUDE.md": "# C\n\n- see @Validated\n"})
+    assert kinds(repo.run()) == ["dead ref"]
+
+
+def test_basename_matching_several_files_is_ambiguous_not_dead(repo):
+    repo.write({"a/application.yml": "", "b/application.yml": "", "CLAUDE.md": "# C\n\n- config lives in `application.yml`\n"})
+    r = repo.run()
+    assert kinds(r) == ["ambiguous ref"]
+    assert r.findings[0].fix is None and "a/application.yml" in r.findings[0].detail
+
+
+def test_slash_token_without_extension_needs_a_real_top_dir(repo):
+    repo.write({"src/x.kt": "", "CLAUDE.md": "# C\n\n- handle `tools/list` and `src/missing`\n"})
+    r = repo.run()
+    assert kinds(r) == ["dead ref"] and "src/missing" in r.findings[0].detail

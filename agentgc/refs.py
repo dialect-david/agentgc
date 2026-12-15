@@ -32,7 +32,7 @@ class Resolution:
 
     @property
     def live(self):
-        return self.status in ("ok", "moved")
+        return self.status in ("ok", "moved", "ambiguous")
 
 
 OK = Resolution("ok")
@@ -46,6 +46,7 @@ class Repo:
         self.root = root
         self.files = _list_files(root)
         self.dirs = {str(Path(f).parent) for f in self.files} | {"."}
+        self.top_dirs = {d.split("/")[0] for d in self.dirs if d != "."}
         self.by_base: dict[str, list[str]] = {}
         for f in self.files:
             self.by_base.setdefault(Path(f).name, []).append(f)
@@ -71,6 +72,8 @@ class Repo:
         hits = self.by_base.get(base, [])
         if "*" not in base and len(hits) == 1:
             return Resolution("moved", hits[0])
+        if "*" not in base and len(hits) > 1:
+            return Resolution("ambiguous", ", ".join(sorted(hits)))
         return DEAD
 
     def resolve_script(self, name: str) -> Resolution:
@@ -89,13 +92,13 @@ def extract(unit: Unit, repo: Repo) -> Unit:
     text = FENCE.sub("", URL.sub("", unit.text))
     for tok in TICK.findall(text):
         tok = tok.strip()
-        if " " not in tok and (p := _as_path(tok, ticked=True)):
+        if " " not in tok and (p := _as_path(tok, ticked=True)) and _plausible_dir(p, repo):
             unit.refs[p] = repo.resolve_path(p, unit.file)
     bare = TICK.sub(" ", text)
     for tok in PATH.findall(bare):
         if p := _as_path(tok, ticked=False):
             unit.refs[p] = repo.resolve_path(p, unit.file)
-    for tok in IMPORT.findall(text):
+    for tok in IMPORT.findall(bare):  # Claude Code does not evaluate imports inside code spans
         if not (SCOPED_PKG.match("@" + tok) and not HAS_EXT.search(tok)):
             unit.refs[tok] = repo.resolve_path(tok, unit.file)
     for name in SCRIPT.findall(text):
@@ -110,7 +113,7 @@ def _as_path(tok: str, ticked: bool) -> str | None:
     p = tok.rstrip("/.,;:")
     if not p or p.startswith(SKIP_PREFIX) or DOMAIN.match(p) or NUMBER.match(p):
         return None
-    if TEMPLATE_CHARS & set(p) or BARE_EXT.match(p):
+    if TEMPLATE_CHARS & set(p) or "..." in p or BARE_EXT.match(p):
         return None
     if SCOPED_PKG.match(p) and not HAS_EXT.search(p):
         return None
@@ -122,6 +125,13 @@ def _as_path(tok: str, ticked: bool) -> str | None:
     if (has_slash and has_ext) or p.startswith(("./", "../")):
         return p
     return None
+
+
+def _plausible_dir(p: str, repo: Repo) -> bool:
+    """A slash-only token (no extension) must start in a directory the repo has, else it is a method or route name."""
+    if "/" not in p or HAS_EXT.search(p) or p.startswith(("./", "../", "/")):
+        return True
+    return p.split("/")[0] in repo.top_dirs
 
 
 def _candidates(ref: str, from_file: str) -> list[str]:

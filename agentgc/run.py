@@ -29,7 +29,7 @@ class Report:
         return [f for f in self.findings if f.fix]
 
 
-def run(root: Path, base: str | None = None, do_fix: bool = False, force: bool = False,
+def run(root: Path, base: str | None = None, do_fix: bool = False, delete: bool = False, force: bool = False,
         use_llm: bool = False, llm_runner=None) -> Report:
     repo = Repo(root)
     files = groups.rule_files(repo.files)
@@ -42,7 +42,7 @@ def run(root: Path, base: str | None = None, do_fix: bool = False, force: bool =
             head_files = {f: repo.read(f) or "" for f in sorted(loaded)}
             report.audit = llm.audit([f.unit for f in report.removed.shown], head_files, llm_runner)
     if do_fix and report.fixable:
-        report.applied, report.refused = fix.apply(root, report.findings, force)
+        report.applied, report.refused = fix.apply(root, report.findings, delete, force)
     return report
 
 
